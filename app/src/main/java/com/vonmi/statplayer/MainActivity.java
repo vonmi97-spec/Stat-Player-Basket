@@ -63,6 +63,13 @@ import android.util.Base64;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import com.google.mlkit.vision.common.InputImage;
+import com.google.mediapipe.framework.image.BitmapImageBuilder;
+import com.google.mediapipe.tasks.components.containers.Detection;
+import com.google.mediapipe.tasks.core.BaseOptions;
+import com.google.mediapipe.tasks.vision.core.RunningMode;
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetector;
+import com.google.mediapipe.tasks.vision.objectdetector.ObjectDetectorResult;
+import android.graphics.RectF;
 import com.google.mlkit.vision.text.Text;
 import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
@@ -321,6 +328,83 @@ public class MainActivity extends Activity implements LifecycleOwner {
             }).addOnFailureListener(e -> ocrNext(cb, b, rs, i + 1, out, W, H));
         } catch (Exception e) { ocrNext(cb, b, rs, i + 1, out, W, H); }
     }
+    // ===== Étape 1 : l'IA repère les joueurs (personnes) sur l'image =====
+    private ObjectDetector personDet;
+    private boolean personFail;
+    private final java.util.concurrent.ExecutorService iaThread = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private ObjectDetector det() {
+        if (personDet == null && !personFail) {
+            try {
+                personDet = ObjectDetector.createFromOptions(this, ObjectDetector.ObjectDetectorOptions.builder()
+                    .setBaseOptions(BaseOptions.builder().setModelAssetPath("joueurs.tflite").build())
+                    .setRunningMode(RunningMode.IMAGE).setMaxResults(12).setScoreThreshold(0.3f)
+                    .setCategoryAllowlist(java.util.Arrays.asList("person")).build());
+            } catch (Throwable e) { personFail = true; }
+        }
+        return personDet;
+    }
+    // ===== Étape 2 : on lit le numéro sur chaque joueur repéré (haut du corps, agrandi) =====
+    private void ocrPersons(String cb, Bitmap b, boolean wide) {
+        if (b == null) { ocrJs(cb, null); return; }
+        iaThread.execute(() -> {
+            final int W = b.getWidth(), H = b.getHeight();
+            java.util.List<Rect> rs = new java.util.ArrayList<>();
+            JSONArray out = new JSONArray();
+            ObjectDetector d = det();
+            if (d != null) {
+                try {
+                    ObjectDetectorResult r = d.detect(new BitmapImageBuilder(b).build());
+                    java.util.List<Detection> L = new java.util.ArrayList<>(r.detections());
+                    L.sort((a, c) -> Float.compare(c.boundingBox().width() * c.boundingBox().height(), a.boundingBox().width() * a.boundingBox().height()));
+                    for (Detection p : L) {
+                        if (rs.size() >= 8) break;
+                        RectF f = p.boundingBox();
+                        JSONObject o = new JSONObject();
+                        o.put("p", 1); o.put("x", f.centerX() / W); o.put("y", f.centerY() / H); o.put("w", f.width() / W); o.put("h", f.height() / H);
+                        out.put(o);
+                        // Zone du maillot : du haut du corps jusqu'aux hanches, un peu élargie
+                        float mx = f.width() * 0.12f;
+                        int l = Math.max(0, (int) (f.left - mx)), t = Math.max(0, (int) f.top), rr = Math.min(W, (int) (f.right + mx)), bb = Math.min(H, (int) (f.top + f.height() * 0.72f));
+                        if (rr - l >= 8 && bb - t >= 8) rs.add(new Rect(l, t, rr, bb));
+                    }
+                } catch (Exception e) {}
+            }
+            if (rs.isEmpty()) { runOnUiThread(() -> ocrTiles(cb, b, wide)); return; }
+            runOnUiThread(() -> ocrCrops(cb, b, rs, 0, out, W, H));
+        });
+    }
+    private void ocrCrops(String cb, Bitmap b, java.util.List<Rect> rs, int i, JSONArray out, int W, int H) {
+        if (i >= rs.size()) { ocrJs(cb, out.toString()); return; }
+        final Rect r = rs.get(i);
+        Bitmap t; float sc;
+        try {
+            t = Bitmap.createBitmap(b, r.left, r.top, r.width(), r.height());
+            // Agrandit le joueur pour que son numéro fasse au moins ~60 px de haut
+            sc = Math.max(1f, Math.min(6f, 420f / r.height()));
+            if (sc > 1.05f) t = Bitmap.createScaledBitmap(t, (int) (r.width() * sc), (int) (r.height() * sc), true); else sc = 1f;
+        } catch (Exception e) { ocrCrops(cb, b, rs, i + 1, out, W, H); return; }
+        final float s = sc;
+        try {
+            rec().process(InputImage.fromBitmap(t, 0)).addOnSuccessListener(tx -> {
+                try {
+                    for (Text.TextBlock bl : tx.getTextBlocks()) for (Text.Line ln : bl.getLines()) for (Text.Element el : ln.getElements()) {
+                        Rect bx = el.getBoundingBox();
+                        JSONObject o = new JSONObject();
+                        o.put("t", el.getText());
+                        o.put("j", i); // numéro du joueur repéré
+                        if (bx != null) {
+                            o.put("h", bx.height() / s / H);
+                            o.put("x", (r.left + bx.exactCenterX() / s) / W);
+                            o.put("y", (r.top + bx.exactCenterY() / s) / H);
+                        }
+                        out.put(o);
+                    }
+                } catch (Exception e) {}
+                ocrCrops(cb, b, rs, i + 1, out, W, H);
+            }).addOnFailureListener(e -> ocrCrops(cb, b, rs, i + 1, out, W, H));
+        } catch (Exception e) { ocrCrops(cb, b, rs, i + 1, out, W, H); }
+    }
+
     class OcrBridge {
         // Image envoyée par la page (caméra du scan) en JPEG base64
         @JavascriptInterface public void read(String cb, String b64) {
@@ -337,6 +421,28 @@ public class MainActivity extends Activity implements LifecycleOwner {
         @JavascriptInterface public void readT(String cb, String b64, boolean tiles) {
             try { byte[] d = Base64.decode(b64, Base64.DEFAULT); ocrTiles(cb, BitmapFactory.decodeByteArray(d, 0, d.length), tiles); }
             catch (Exception e) { ocrJs(cb, null); }
+        }
+        // Repérage des joueurs puis lecture de leur numéro
+        @JavascriptInterface public boolean hasPersons() { return det() != null; }
+        @JavascriptInterface public void readP(String cb, String b64, boolean wide) {
+            try { byte[] d = Base64.decode(b64, Base64.DEFAULT); ocrPersons(cb, BitmapFactory.decodeByteArray(d, 0, d.length), wide); }
+            catch (Exception e) { ocrJs(cb, null); }
+        }
+        @JavascriptInterface public boolean previewP(String cb, double z, boolean wide) {
+            if (recording == null || recPv == null) return false;
+            final double k = Math.max(1, Math.min(8, z));
+            runOnUiThread(() -> {
+                Bitmap b = null;
+                try {
+                    b = recPv.getBitmap();
+                    if (b != null && k > 1.01) {
+                        int w = (int) (b.getWidth() / k), h = (int) (b.getHeight() / k);
+                        b = Bitmap.createBitmap(b, (b.getWidth() - w) / 2, (b.getHeight() - h) / 2, w, h);
+                    }
+                } catch (Exception e) {}
+                ocrPersons(cb, b, wide);
+            });
+            return true;
         }
         // Image de la vidéo en cours, avec zoom numérique et lecture en zones
         @JavascriptInterface public boolean previewT(String cb, double z, boolean tiles) {

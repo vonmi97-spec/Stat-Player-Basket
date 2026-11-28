@@ -775,7 +775,7 @@ function chartHtml(H){const M=GRM[grM],A=[...H].reverse(),v=A.map(({s})=>M.f(s))
    Pour lire de loin : image en pleine résolution, découpage en zones agrandies (Android), vote sur plusieurs images,
    et mode « Tout le terrain » qui affiche une étiquette sur chaque numéro reconnu. */
 const TESS="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
-let ocr={z:1,hw:null,track:null,pinch:0,on:false,busy:false,stream:null,timer:null,hist:[],tags:{},worker:null,mode:"",seq:0,crop:null,last:""};
+let ocr={pers:[],z:1,hw:null,track:null,pinch:0,on:false,busy:false,stream:null,timer:null,hist:[],tags:{},worker:null,mode:"",seq:0,crop:null,last:""};
 const numKey=v=>{v=String(v||"").trim();return /^\d+$/.test(v)?String(parseInt(v,10))+(v.length>1&&v[0]==="0"?"z"+v.length:""):v};
 const ocrAuto=()=>!!((D.ui||{}).ocrAuto);
 const ocrWide=()=>(D.ui||{}).ocrWide!==false; // « Tout le terrain » activé par défaut
@@ -805,21 +805,22 @@ function ocrStop(){ocr.on=false;clearTimeout(ocr.timer);if(ocr.stream){ocr.strea
 function numClose(keep){ocrStop();if(!keep)render()}
 function ocrLoop(){clearTimeout(ocr.timer);if(!ocr.on)return;ocr.timer=setTimeout(ocrStep,ocr.mode==="tess"?250:300)}
 async function ocrStep(){if(!ocr.on)return;if(ocr.busy)return ocrLoop();ocr.busy=true;const id="o"+(++ocr.seq),w=ocrWide();
- try{if(ocr.mode==="preview"){ocr.crop=null;const ok=AndroidOCR.previewT?AndroidOCR.previewT(id,ocr.z,w):AndroidOCR.previewZ?AndroidOCR.previewZ(id,ocr.z):AndroidOCR.preview(id);if(!ok){ocr.busy=false;ocrSt("Vidéo arrêtée")}return}
+ try{if(ocr.mode==="preview"){ocr.crop=null;const ok=w&&AndroidOCR.previewP?AndroidOCR.previewP(id,ocr.z,w):AndroidOCR.previewT?AndroidOCR.previewT(id,ocr.z,w):AndroidOCR.previewZ?AndroidOCR.previewZ(id,ocr.z):AndroidOCR.preview(id);if(!ok){ocr.busy=false;ocrSt("Vidéo arrêtée")}return}
   const v=$("#ocv");if(!v||!v.videoWidth){ocr.busy=false;return ocrLoop()}
   // Zone lue : tout l'image visible (Tout le terrain) ou le cadre orange, en tenant compte du zoom numérique
   const dz=ocr.hw?1:ocr.z,VW=v.videoWidth,VH=v.videoHeight,sw=VW*(w?1:.6)/dz,sh=VH*(w?1:.7)/dz,sx=(VW-sw)/2,sy=(VH-sh)/2;
   const max=ocr.mode==="tess"?(w?1600:1000):1920,sc=Math.min(ocr.mode==="tess"&&!w?2:1,max/sw),c=document.createElement("canvas");c.width=Math.round(sw*sc);c.height=Math.round(sh*sc);
   const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(v,sx,sy,sw,sh,0,0,c.width,c.height);ocr.crop={sx,sy,sw,sh,VW,VH,dz};
-  if(ocr.mode==="native"){const b=c.toDataURL("image/jpeg",.9).split(",")[1];if(AndroidOCR.readT)AndroidOCR.readT(id,b,w);else AndroidOCR.read(id,b);return}
+  if(ocr.mode==="native"){const b=c.toDataURL("image/jpeg",.9).split(",")[1];if(w&&AndroidOCR.readP)AndroidOCR.readP(id,b,w);else if(AndroidOCR.readT)AndroidOCR.readT(id,b,w);else AndroidOCR.read(id,b);return}
   if(!ocr.worker){ocrSt("⏳ Chargement de l'IA (la première fois, il faut Internet)…");await loadLib(TESS);ocr.worker=await Tesseract.createWorker("eng");await ocr.worker.setParameters({tessedit_char_whitelist:"0123456789",tessedit_pageseg_mode:"11"})}
   if(!ocr.on){ocr.busy=false;return}
   const r=await ocr.worker.recognize(c),W=c.width,H=c.height;ocrCb(id,(r.data.words||[]).filter(x=>x.confidence>=50).map(x=>({t:x.text,h:(x.bbox.y1-x.bbox.y0)/H,x:(x.bbox.x0+x.bbox.x1)/2/W,y:(x.bbox.y0+x.bbox.y1)/2/H})))}
  catch(e){ocr.busy=false;ocrSt("❌ IA indisponible : vérifie la connexion Internet (nécessaire la première fois).");if(ocr.mode==="tess")ocr.worker=null}}
 function ocrByNum(){const m={};D.players.forEach(p=>{const k=numKey(p.num);if(k)(m[k]=m[k]||[]).push(p)});return m}
 function ocrCb(id,words){ocr.busy=false;if(!ocr.on)return;const byNum=ocrByNum(),now=Date.now();
+ const P=(words||[]).filter(w=>w.p);ocr.pers=P.map(q=>({...q,crop:ocr.crop}));words=(words||[]).filter(w=>!w.p);
  const seen=(words||[]).map(w=>({t:String(w.t||"").replace(/[^0-9]/g,""),h:+w.h||0,x:w.x,y:w.y})).filter(w=>w.t.length&&w.t.length<=2);
- const hits={};seen.forEach(w=>{const k=numKey(w.t);if(!byNum[k])return;hits[k]=Math.max(hits[k]||0,w.h);if(w.x!=null)ocr.tags[k]={x:w.x,y:w.y,t:now,crop:ocr.crop}});
+ const hits={};seen.forEach(w=>{const k=numKey(w.t);if(!byNum[k])return;hits[k]=Math.max(hits[k]||0,w.h);if(w.x!=null){const q=P.find(q=>Math.abs(w.x-q.x)<=q.w/2&&Math.abs(w.y-q.y)<=q.h/2);ocr.tags[k]=q?{x:q.x,y:q.y-q.h/2,t:now,crop:ocr.crop}:{x:w.x,y:w.y,t:now,crop:ocr.crop}}});
  // Vote sur les dernières images : un numéro lu sur plusieurs images est fiable, une lecture isolée est ignorée
  ocr.hist.push(Object.keys(hits));if(ocr.hist.length>OCRWIN)ocr.hist.shift();
  const cnt={};ocr.hist.forEach(L=>L.forEach(k=>cnt[k]=(cnt[k]||0)+1));
@@ -829,11 +830,13 @@ function ocrCb(id,words){ocr.busy=false;if(!ocr.on)return;const byNum=ocrByNum()
  if(sig!==ocr.last){if(show.length&&!ocr.last)vib();ocr.last=sig;const e=$("#occ");
   if(e)e.innerHTML=show.length?`<p style="margin:0 0 6px;font-weight:700;text-align:center">${show.length>1?"Numéros reconnus":"Numéro reconnu"}</p><div class="grid" style="grid-template-columns:repeat(${show.length>1?2:1},1fr)">${show.flatMap(k=>byNum[k].map(p=>`<button class="b gr" style="font-size:16px;opacity:${cnt[k]>=2?1:.65}" onclick="numPick('${p.id}')">✅ #${esc(p.num)} ${esc(p.name)}${D.onCourt[p.id]?"":" <small>(banc)</small>"}</button>`)).join("")}</div>`:""}
  ocrTags(byNum,cnt);
- const t=seen.map(w=>w.t).slice(0,6).join(", ");ocrSt(seen.length?`Lu : <b style="color:var(--txt)">${esc(t)}</b>${Object.keys(hits).length?"":" · aucun joueur avec ce numéro"}`:`🔎 Aucun numéro lu${ocr.z<2?" : zoome vers l'action":" : garde le téléphone stable"}`);
+ const t=seen.map(w=>w.t).slice(0,6).join(", ");ocrSt((P.length?`👤 ${P.length} joueur${P.length>1?"s":""} repéré${P.length>1?"s":""} · `:"")+(seen.length?`Lu : <b style="color:var(--txt)">${esc(t)}</b>${Object.keys(hits).length?"":" · aucun joueur avec ce numéro"}`:`🔎 Aucun numéro lu${ocr.z<2?" : zoome vers l'action":" : garde le téléphone stable"}`));
  ocrLoop()}
 /* Étiquettes posées sur l'image à l'endroit de chaque numéro reconnu (elles suivent les joueurs à chaque lecture) */
 function ocrTags(byNum,cnt){const box=$("#oct"),v=$("#ocv");if(!box||!v||!v.videoWidth)return;const now=Date.now(),cw=box.clientWidth,ch=box.clientHeight;
  const S=Math.max(cw/v.videoWidth,ch/v.videoHeight);let h="";
+ const mp=(c,x,y)=>[(c.sx+x*c.sw-c.VW/2)*S*c.dz+cw/2,(c.sy+y*c.sh-c.VH/2)*S*c.dz+ch/2];
+ (ocr.pers||[]).forEach(q=>{const c=q.crop;if(!c)return;const[a,b]=mp(c,q.x-q.w/2,q.y-q.h/2),[e,f]=mp(c,q.x+q.w/2,q.y+q.h/2);h+=`<div style="position:absolute;left:${a}px;top:${b}px;width:${e-a}px;height:${f-b}px;border:2px solid rgba(56,189,248,.85);border-radius:8px;pointer-events:none"></div>`});
  for(const k in ocr.tags){const g=ocr.tags[k],c=g.crop;if(!c||now-g.t>1600||!byNum[k]){delete ocr.tags[k];continue}
   const fx=c.sx+g.x*c.sw,fy=c.sy+g.y*c.sh,px=(fx-c.VW/2)*S*c.dz+cw/2,py=(fy-c.VH/2)*S*c.dz+ch/2;if(px<0||py<0||px>cw||py>ch)continue;
   const p=byNum[k][0],ok=(cnt[k]||0)>=2;

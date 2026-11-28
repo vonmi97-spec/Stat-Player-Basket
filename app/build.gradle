@@ -26,7 +26,21 @@ android {
         release { minifyEnabled false; signingConfig ks.exists() ? signingConfigs.fixe : signingConfigs.debug }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    // Modèle d'IA qui repère les joueurs (téléchargé à la construction, pas stocké dans le dépôt)
+    sourceSets { main { assets { srcDirs += "$buildDir/ia" } } }
+    androidResources { noCompress 'tflite' }
 }
+def iaModel = file("$buildDir/ia/joueurs.tflite")
+tasks.register('modeleIA') {
+    outputs.file iaModel
+    doLast {
+        if (!iaModel.exists()) {
+            iaModel.parentFile.mkdirs()
+            new URL("https://storage.googleapis.com/mediapipe-models/object_detector/efficientdet_lite0/int8/1/efficientdet_lite0.tflite").withInputStream { i -> iaModel.withOutputStream { it << i } }
+        }
+    }
+}
+preBuild.dependsOn 'modeleIA'
 dependencies {
     implementation 'androidx.core:core:1.13.1'
     // Vidéo du match (CameraX)
@@ -39,5 +53,7 @@ dependencies {
     implementation 'com.google.guava:listenablefuture:1.0'
     // Reconnaissance des numéros de maillot (IA sur le téléphone, modèle intégré, sans Internet)
     implementation 'com.google.mlkit:text-recognition:16.0.1'
+    // Repérage des joueurs sur l'image (MediaPipe, détection de personnes)
+    implementation 'com.google.mediapipe:tasks-vision:0.10.14'
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') // aligne les versions Kotlin tirées par ML Kit
 }
