@@ -58,7 +58,7 @@ th{color:var(--mut);font-weight:600;font-size:11px}td:first-child,th:first-child
 .toast{position:fixed;bottom:calc(84px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:var(--gr);color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:30;opacity:0;transition:.25s;pointer-events:none}
 .toast.s{opacity:1}
 .hid{display:none!important}
-#ov .card.ocrbig{max-width:720px;max-height:96vh;padding:14px}#ov:has(.ocrbig){padding:8px}
+#ov .card.ocrbig{max-width:none;width:100%;height:100%;max-height:none;margin:0;border-radius:0;padding:10px 10px calc(10px + env(safe-area-inset-bottom));display:flex;flex-direction:column;overflow:hidden}#ov:has(.ocrbig){padding:0}.ocrbig>h2{margin:env(safe-area-inset-top) 0 6px;font-size:17px}.ocrbig>p{margin:0 0 6px!important}.ocrbig #ocb{flex:1;min-height:0;height:auto!important}.ocrbig #occ{max-height:30vh;overflow:auto;flex:none}.ocrbig #occ .b{padding:10px;min-height:0}
 .sheet{position:fixed;left:calc(8px + var(--sl,0px));right:calc(8px + var(--sr,0px));bottom:calc(66px + env(safe-area-inset-bottom));z-index:6;max-height:46vh;overflow:auto;margin:0;border:2px solid var(--or);box-shadow:0 -10px 30px -6px rgba(0,0,0,.8);max-width:704px;margin-inline:auto}@media (orientation:landscape){.sheet{bottom:calc(42px + env(safe-area-inset-bottom));max-height:60vh}}
 /* ===== Refonte visuelle ===== */
 :root{--bd:rgba(148,163,184,.14);--in:#0d1526;--orS:rgba(249,115,22,.16)}
@@ -411,7 +411,7 @@ function vDonnees(){
  <div class="row"><button class="b" onclick="showPin('set1')">${D.pinHash?"Changer le PIN":"Définir un PIN"}</button>${D.pinHash?`<button class="b sec" onclick="remPin()">Retirer le PIN</button>`:""}</div></div>
  <div class="card"><h2>📦 Mes données (droit d'accès)</h2><p class="mut">Exporte toutes les données dans un fichier texte que tu peux garder.</p><button class="b sec" style="width:100%" onclick="exportData()">📤 Exporter mes données</button></div>
  <div class="card"><h2>🗑️ Droit à l'effacement</h2><p class="mut">Supprime définitivement tous les joueurs, stats et réglages de ce téléphone.</p><button class="b red" style="width:100%" onclick="wipe()">Effacer toutes les données</button></div>
- <p class="mut" style="text-align:center">Stat Player : Basket · v1.29</p>`;
+ <p class="mut" style="text-align:center">Stat Player : Basket · v1.30</p>`;
 }
 function exportData(){const c={...D};delete c.pinHash;const t=JSON.stringify(c,null,2);if(window.Android&&Android.share)Android.share(t);else if(navigator.share)navigator.share({text:t}).catch(()=>{});else{try{navigator.clipboard.writeText(t);toast("Données copiées")}catch(e){alert(t)}}}
 function wipe(){if(!confirm("Effacer TOUTES les données ? Action irréversible."))return;if(!confirm("Confirmer l'effacement définitif ?"))return;try{localStorage.removeItem(dkey())}catch(e){}delete memS[dkey()];D=blank();unlocked=true;sel=null;tab="joueurs";render();toast("Données effacées","var(--rd)")}
@@ -786,12 +786,11 @@ function numOpen(){if(!arm)return toast("Choisis d'abord une stat","var(--yl)");
  const pv=!!(vcur&&window.AndroidOCR&&AndroidOCR.preview);ocr.mode=pv?"preview":window.AndroidOCR?"native":"tess";
  ocr.z=1;ocr.hw=null;ocr.track=null;const w=ocrWide();
  ov(`<h2 style="display:flex;justify-content:space-between;align-items:center;gap:6px">📷 Lire le numéro<span style="display:flex;gap:6px"><button class="chip ${w?"on":""}" style="font-size:12px;padding:5px 10px" onclick="ocrSetWide()">🔭 Tout le terrain</button><button class="chip ${ocrAuto()?"on":""}" style="font-size:12px;padding:5px 10px" onclick="D.ui=D.ui||{};D.ui.ocrAuto=!ocrAuto();save();this.classList.toggle('on')">⚡ Auto</button></span></h2>
- <p class="mut" style="margin-top:0">${pv?"Lecture sur l'image de la vidéo en cours.":w?"Filme l'action : chaque numéro reconnu s'affiche sur l'image.":"Vise le numéro du maillot dans le cadre orange."} Stat : <b style="color:var(--txt)">${[arm,...nx].map(k=>LAB[k]).join(" + ")}</b></p>
+ <p class="mut" style="margin-top:0">${pv?"Lecture sur la vidéo en cours ·":w?"Touche une étiquette pour attribuer ·":"Vise le numéro dans le cadre ·"} Stat : <b style="color:var(--txt)">${[arm,...nx].map(k=>LAB[k]).join(" + ")}</b></p>
  ${pv?"":`<div id="ocb" style="position:relative;border-radius:12px;overflow:hidden;background:#000;height:min(58vh,520px);touch-action:none" ontouchstart="ocrPinch(event)" ontouchmove="ocrPinch(event)" ontouchend="ocr.pinch=0"><video id="ocv" playsinline muted autoplay style="width:100%;height:100%;object-fit:cover;transform-origin:center;transition:transform .12s"></video>${w?"":`<div style="position:absolute;left:20%;right:20%;top:15%;bottom:15%;border:3px solid var(--or);border-radius:12px;box-shadow:0 0 0 999px rgba(0,0,0,.35);pointer-events:none"></div>`}<div id="oct" style="position:absolute;inset:0"></div><span id="ocz" style="position:absolute;top:8px;left:8px;background:rgba(0,0,0,.6);color:#fff;font-weight:800;padding:3px 9px;border-radius:999px;font-size:14px;pointer-events:none">1×</span></div>`}
- <div class="row" style="margin-top:10px;align-items:center;gap:8px"><button class="chip" style="flex:none;font-size:20px;padding:4px 14px" onclick="ocrZoom(ocr.z/1.25)">−</button><input id="ocr_z" type="range" min="1" max="${OCRZMAX}" step="0.1" value="1" style="flex:1;accent-color:var(--or);background:none;border:none;padding:0;min-height:36px;box-shadow:none" oninput="ocrZoom(+this.value)"><button class="chip" style="flex:none;font-size:20px;padding:4px 14px" onclick="ocrZoom(ocr.z*1.25)">+</button></div>
- <p id="ocs" class="mut" style="text-align:center;margin:10px 0">Démarrage…</p><div id="occ" style="margin-bottom:10px"></div>
- <p class="mut" style="font-size:12px;margin:0 0 10px">${w?"Touche une étiquette sur l'image ou un joueur proposé. ":""}⚡ Auto : la stat est attribuée quand un seul numéro est reconnu plusieurs fois de suite.</p>
- <button class="b sec" style="width:100%" onclick="numClose()">Fermer</button>`);
+ <div class="row" style="margin-top:6px;align-items:center;gap:8px;flex:none"><button class="chip" style="flex:none;font-size:20px;padding:4px 14px" onclick="ocrZoom(ocr.z/1.25)">−</button><input id="ocr_z" type="range" min="1" max="${OCRZMAX}" step="0.1" value="1" style="flex:1;accent-color:var(--or);background:none;border:none;padding:0;min-height:36px;box-shadow:none" oninput="ocrZoom(+this.value)"><button class="chip" style="flex:none;font-size:20px;padding:4px 14px" onclick="ocrZoom(ocr.z*1.25)">+</button></div>
+ <p id="ocs" class="mut" style="text-align:center;margin:6px 0;font-size:13px;flex:none">Démarrage…</p><div id="occ" style="margin-bottom:8px"></div>
+ <button class="b sec" style="width:100%;flex:none" onclick="numClose()">Fermer</button>`);
  const cd=$("#ov .card");if(cd)cd.classList.add("ocrbig");
  if(pv){ocrZoom(+((D.ui||{}).ocrZ||1));return ocrLoop()}
  // Pleine résolution : indispensable pour lire un numéro de loin
@@ -840,7 +839,7 @@ function ocrTags(byNum,cnt){const box=$("#oct"),v=$("#ocv");if(!box||!v||!v.vide
  for(const k in ocr.tags){const g=ocr.tags[k],c=g.crop;if(!c||now-g.t>1600||!byNum[k]){delete ocr.tags[k];continue}
   const fx=c.sx+g.x*c.sw,fy=c.sy+g.y*c.sh,px=(fx-c.VW/2)*S*c.dz+cw/2,py=(fy-c.VH/2)*S*c.dz+ch/2;if(px<0||py<0||px>cw||py>ch)continue;
   const p=byNum[k][0],ok=(cnt[k]||0)>=2;
-  h+=`<button onclick="numPick('${p.id}')" style="position:absolute;left:${px}px;top:${py}px;transform:translate(-50%,-120%);background:${ok?"#16a34a":"rgba(249,115,22,.85)"};color:#fff;border:2px solid #fff;border-radius:10px;padding:3px 8px;font-weight:800;font-size:14px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.6);transition:left .25s,top .25s">#${esc(p.num)} ${esc(p.name.split(" ")[0])}</button>`}
+  h+=`<button onclick="numPick('${p.id}')" style="position:absolute;left:${Math.min(cw-50,Math.max(50,px))}px;top:${Math.max(34,py)}px;transform:translate(-50%,-120%);background:${ok?"#16a34a":"rgba(249,115,22,.85)"};color:#fff;border:2px solid #fff;border-radius:10px;padding:3px 8px;font-weight:800;font-size:14px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.6);transition:left .25s,top .25s">#${esc(p.num)} ${esc(p.name.split(" ")[0])}</button>`}
  box.innerHTML=h}
 function numPick(id){ocrStop();$("#ov").classList.add("hid");assign(id)}
 /* Zoom du scan : zoom optique de la caméra si le téléphone le permet, sinon zoom numérique (recadrage) */
