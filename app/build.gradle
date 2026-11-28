@@ -9,6 +9,7 @@ android {
         def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
         versionCode = run + 10
         versionName = "1." + run
+        ndk { abiFilters "arm64-v8a", "armeabi-v7a" } // téléphones uniquement (allège l'APK)
     }
     // Signature fixe (clé stockée dans les secrets GitHub) : chaque version s'installe par-dessus la précédente
     def ks = file("statplayer.jks")
